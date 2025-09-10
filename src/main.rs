@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+//#![windows_subsystem = "windows"]
 
 mod audio;
 mod config;
@@ -16,8 +16,7 @@ use tauri_winrt_notification::Toast;
 fn main() -> Result<()> {
     let cfg = config::load()?;
 
-    let mut client = MqttClient::new(&cfg);
-    client.publish_availability("online")?;
+    let mut client = MqttClient::new(&cfg)?;
     client.publish_discovery_sensor(
         "audio_device",
         "Audio Device",

@@ -2,6 +2,8 @@ use crate::config::Config;
 use anyhow::{Result};
 use rumqttc::{Client, MqttOptions, QoS};
 use std::time::Duration;
+use rumqttc::Event::Incoming;
+use rumqttc::Packet::ConnAck;
 
 pub struct MqttClient {
     cli: Client,
@@ -9,7 +11,7 @@ pub struct MqttClient {
 }
 
 impl MqttClient {
-    pub fn new(cfg: &Config) -> Self {
+    pub fn new(cfg: &Config) -> Result<Self> {
         let mut opts = MqttOptions::new(&cfg.client_id, &cfg.mqtt_host, cfg.mqtt_port);
         opts.set_credentials(&cfg.mqtt_username, &cfg.mqtt_password);
         opts.set_keep_alive(Duration::from_secs(5));
@@ -22,12 +24,24 @@ impl MqttClient {
 
         let (cli, mut evts) = Client::new(opts, 10);
 
+        let mut thread_instance = Self { cli: cli.clone(), cfg: cfg.clone() };
+
         std::thread::spawn(move || {
-            let mut iter = evts.iter();
-            while iter.next().is_some() {}
+            loop {
+                let result = evts.recv();
+                if let Err(e) = result {
+                    println!("Error receiving MQTT event: {e:?}");
+                } else if let Ok(Err(e)) = result {
+                    println!("Connection error receiving MQTT event: {e:?}");
+                } else if let Ok(Ok(Incoming(ConnAck(_)))) = result {
+                    if let Err(e) = thread_instance.publish_availability("online") {
+                        println!("Error sending online MQTT message: {e:?}");
+                    }
+                }
+            }
         });
 
-        Self { cli, cfg: cfg.clone() }
+        Ok(Self { cli, cfg: cfg.clone() })
     }
 
     pub fn publish_availability(&mut self, s: &str) -> Result<()> {
